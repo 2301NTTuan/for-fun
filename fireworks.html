@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pháo hoa 🎆 — Đầy đủ</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  canvas { display: block; }
+
+  #panel {
+    position: fixed; top: 12px; left: 12px; z-index: 10;
+    background: rgba(10, 12, 30, .72); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,.14); border-radius: 12px;
+    padding: 12px 14px; color: #ddd; width: 218px;
+    font: 13px/1.5 system-ui, "Segoe UI", sans-serif;
+    box-shadow: 0 4px 24px rgba(0,0,0,.5);
+    user-select: none;
+  }
+  #panel h1 { font-size: 14px; margin: 0 0 8px; color: #fff; display: flex; justify-content: space-between; align-items: center; }
+  #panel h1 button { background: none; border: none; color: #aaa; font-size: 16px; cursor: pointer; padding: 0 2px; }
+  #panel h1 button:hover { color: #fff; }
+
+  .grp { margin: 8px 0; }
+  .grp label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #9aa; margin-bottom: 4px; }
+
+  .btns { display: flex; flex-wrap: wrap; gap: 4px; }
+  .btns button {
+    flex: 1 1 auto; padding: 5px 8px; font-size: 12px; cursor: pointer;
+    color: #ccc; background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.15); border-radius: 7px;
+    transition: all .15s;
+  }
+  .btns button:hover { background: rgba(255,255,255,.16); color: #fff; }
+  .btns button.on { background: #e2574c; border-color: #e2574c; color: #fff; font-weight: 600; }
+
+  select, input[type=text] {
+    width: 100%; box-sizing: border-box; padding: 5px 7px; font-size: 13px;
+    background: rgba(0,0,0,.4); color: #eee; border: 1px solid rgba(255,255,255,.2);
+    border-radius: 7px; outline: none;
+  }
+  input[type=text]:focus { border-color: #e2574c; }
+
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .row input[type=range] { flex: 1; accent-color: #e2574c; }
+  .row .val { width: 34px; text-align: right; color: #9aa; font-size: 11px; }
+
+  .sw { position: relative; width: 34px; height: 18px; flex: none;
+        background: rgba(255,255,255,.15); border-radius: 9px; cursor: pointer; transition: .2s; }
+  .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+               background: #ccc; border-radius: 50%; transition: .2s; }
+  .sw.on { background: #e2574c; }
+  .sw.on::after { left: 18px; background: #fff; }
+
+  #big {
+    width: 100%; margin-top: 6px; padding: 7px; font-size: 13px; font-weight: 600;
+    color: #fff; background: linear-gradient(135deg, #e2574c, #d43a67);
+    border: none; border-radius: 8px; cursor: pointer;
+  }
+  #big:hover { filter: brightness(1.15); }
+
+  #hint {
+    position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+    color: rgba(255,255,255,.4); font: 12px system-ui, sans-serif;
+    pointer-events: none; text-align: center;
+  }
+  #panel.collapsed .grp, #panel.collapsed #big, #panel.collapsed .row { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <h1>🎆 Pháo hoa <button id="fold" title="Thu gọn">–</button></h1>
+
+  <div class="grp">
+    <label>Cường độ bắn</label>
+    <div class="btns" id="modes">
+      <button data-m="few">Ít</button>
+      <button data-m="normal" class="on">Vừa</button>
+      <button data-m="many">Nhiều</button>
+      <button data-m="storm">🌲 Trận bão</button>
+      <button data-m="text">🔤 Chữ</button>
+    </div>
+  </div>
+
+  <div class="grp">
+    <label>Loại pháo</label>
+    <select id="type">
+      <option value="auto" selected>Ngẫu nhiên (tất cả)</option>
+      <option value="sphere">Cầu cổ điển</option>
+      <option value="ring">Vòng tròn nghiêng</option>
+      <option value="willow">Liễu rũ vàng</option>
+      <option value="crackle">Lấp lánh nổ đôi</option>
+    </select>
+  </div>
+
+  <div class="grp">
+    <label>Chữ / số muốn bắn</label>
+    <input type="text" id="word" value="2026" maxlength="12" spellcheck="false">
+  </div>
+
+  <div class="row">
+    <label for="sndT" style="flex:none; color:#9aa; font-size:12px;">Âm thanh</label>
+    <div class="sw on" id="sndT"></div>
+  </div>
+  <div class="row">
+    <span style="color:#9aa; font-size:12px;">🔊</span>
+    <input type="range" id="vol" min="0" max="100" value="60">
+    <span class="val" id="volV">60%</span>
+  </div>
+
+  <button id="big">💥 Bắn trận đại lộ ngay</button>
+</div>
+
+<div id="hint">Bấm vào nền trời để bắn · Space = 1 quả · M = ẩn/hiện bảng</div>
+
+<script>
+'use strict';
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+const DPR = Math.min(devicePixelRatio || 1, 2);
+
+function resize() {
+  W = canvas.width = innerWidth * DPR;
+  H = canvas.height = innerHeight * DPR;
+  canvas.style.width = innerWidth + 'px';
+  canvas.style.height = innerHeight + 'px';
+}
+addEventListener('resize', resize);
+resize();
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const TAU = Math.PI * 2;
+
+const PALETTES = [
+  () => rand(0, 360),
+  () => rand(-20, 20),
+  () => rand(190, 260),
+  () => rand(80, 160),
+  () => rand(300, 360),
+];
+
+let state = {
+  mode: 'normal',      // few | normal | many | storm | text
+  type: 'auto',        // auto | sphere | ring | willow | crackle
+  sound: true,
+  volume: 0.6,
+};
+
+const rockets = [];
+const sparks = [];
+
+/* ================= ÂM THANH (Web Audio, tự tổng hợp) ================= */
+let AC = null, master = null;
+
+function ensureAudio() {
+  if (!AC) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return false;
+    AC = new Ctx();
+    master = AC.createGain();
+    master.gain.value = state.volume;
+    master.connect(AC.destination);
+  }
+  if (AC.state === 'suspended') AC.resume();
+  return true;
+}
+
+let noiseBuffer = null;
+function getNoise() {
+  if (!noiseBuffer) {
+    const len = AC.sampleRate * 1.2;
+    noiseBuffer = AC.createBuffer(1, len, AC.sampleRate);
+    const d = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return noiseBuffer;
+}
+
+function panNode(pan) {
+  if (AC.createStereoPanner) { const p = AC.createStereoPanner(); p.pan.value = pan; return p; }
+  return null;
+}
+
+function play(node, pan) {
+  const p = panNode(pan);
+  if (p) { node.connect(p); p.connect(master); }
+  else node.connect(master);
+}
+
+// Tiếng rocket bay lên (xì xù nhỏ)
+function sndWhoosh(x) {
+  if (!state.sound || !ensureAudio()) return;
+  const t = AC.currentTime;
+  const src = AC.createBufferSource();
+  src.buffer = getNoise(); src.loop = true;
+  const bp = AC.createBiquadFilter();
+  bp.type = 'bandpass'; bp.Q.value = 1.2;
+  bp.frequency.setValueAtTime(300, t);
+  bp.frequency.exponentialRampToValueAtTime(1400, t + 0.55);
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.05, t + 0.06);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+  src.connect(bp); bp.connect(g);
+  play(g, (x / W - 0.5) * 1.4);
+  src.start(t); src.stop(t + 0.65);
+}
+
+// Tiếng nổ "ĐÙM" trầm
+function sndBoom(x, big) {
+  if (!state.sound || !ensureAudio()) return;
+  const t = AC.currentTime;
+  const pan = (x / W - 0.5) * 1.4;
+  const vol = big ? 1 : 0.6;
+
+  const o = AC.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(rand(140, 180), t);
+  o.frequency.exponentialRampToValueAtTime(35, t + 0.5);
+  const og = AC.createGain();
+  og.gain.setValueAtTime(0.9 * vol, t);
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+  o.connect(og); play(og, pan);
+  o.start(t); o.stop(t + 0.65);
+
+  const src = AC.createBufferSource();
+  src.buffer = getNoise();
+  src.playbackRate.value = rand(0.7, 1.1);
+  const lp = AC.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(900, t);
+  lp.frequency.exponentialRampToValueAtTime(100, t + 0.4);
+  const ng = AC.createGain();
+  ng.gain.setValueAtTime(0.55 * vol, t);
+  ng.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+  src.connect(lp); lp.connect(ng); play(ng, pan);
+  src.start(t); src.stop(t + 0.55);
+}
+
+// Tiếng lấp lánh "tách tách"
+function sndCrackle(x) {
+  if (!state.sound || !ensureAudio()) return;
+  const t0 = AC.currentTime;
+  const pan = (x / W - 0.5) * 1.4;
+  const n = rand(14, 26) | 0;
+  for (let i = 0; i < n; i++) {
+    const t = t0 + rand(0.15, 1.1);
+    const src = AC.createBufferSource();
+    src.buffer = getNoise();
+    const hp = AC.createBiquadFilter();
+    hp.type = 'bandpass'; hp.frequency.value = rand(2500, 7000); hp.Q.value = 8;
+    const g = AC.createGain();
+    g.gain.setValueAtTime(rand(0.04, 0.12), t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+    src.connect(hp); hp.connect(g); play(g, pan);
+    src.start(t); src.stop(t + 0.04);
+  }
+}
+
+/* ================= TÊN LỬA ================= */
+class Rocket {
+  constructor(tx, ty, opts = {}) {
+    this.x = tx ?? rand(W * 0.15, W * 0.85);
+    this.y = H;
+    tx = tx ?? this.x + rand(-80, 80) * DPR;
+    this.ty = Math.min(ty ?? rand(H * 0.12, H * 0.5), H * 0.8);
+    this.hue = opts.hue ?? rand(0, 360);
+    this.kind = opts.kind ?? null;     // ép loại nếu muốn
+    this.word = opts.word ?? null;     // nổ thành chữ
+    const ang = Math.atan2(this.ty - this.y, tx - this.x);
+    const dist = Math.hypot(tx - this.x, this.ty - this.y);
+    const v = Math.max(6, Math.sqrt(dist) * 0.75) * DPR * 0.5;
+    this.vx = Math.cos(ang) * v;
+    this.vy = Math.sin(ang) * v;
+    this.trail = [];
+    sndWhoosh(this.x);
+  }
+  step() {
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > 8) this.trail.shift();
+    this.x += this.vx;
+    this.y += this.vy;
+    this.vy += 0.03 * DPR;
+    if (this.vy >= -1 || this.y <= this.ty) { this.explode(); return false; }
+    return true;
+  }
+  explode() {
+    if (this.word) {
+      burstText(this.x, this.y, this.word);
+      sndBoom(this.x, true);
+      return;
+    }
+    const pick = state.type === 'auto' ? Math.random() : null;
+    const t = state.type !== 'auto' ? state.type :
+      pick < 0.35 ? 'sphere' : pick < 0.55 ? 'ring' : pick < 0.8 ? 'willow' : 'crackle';
+    const kind = this.kind || t;
+    const hue = PALETTES[(Math.random() * PALETTES.length) | 0]();
+    const big = kind === 'sphere' || kind === 'ring';
+    if (kind === 'sphere') burstSphere(this.x, this.y, hue);
+    else if (kind === 'ring') burstRing(this.x, this.y, hue);
+    else if (kind === 'willow') burstWillow(this.x, this.y);
+    else { burstCrackle(this.x, this.y, hue); }
+    sndBoom(this.x, big);
+    if (kind === 'crackle') sndCrackle(this.x);
+  }
+  draw() {
+    ctx.strokeStyle = `hsla(${this.hue},100%,80%,.9)`;
+    ctx.lineWidth = 2 * DPR;
+    ctx.beginPath();
+    const t = this.trail;
+    if (t.length) {
+      ctx.moveTo(t[0].x, t[0].y);
+      for (let i = 1; i < t.length; i++) ctx.lineTo(t[i].x, t[i].y);
+      ctx.lineTo(this.x, this.y);
+      ctx.stroke();
+    }
+  }
+}
+
+/* ================= TÀN LỬA THƯỜNG ================= */
+class Spark {
+  constructor(x, y, vx, vy, hue, opts = {}) {
+    this.x = x; this.y = y;
+    this.vx = vx; this.vy = vy;
+    this.hue = hue;
+    this.sat = opts.sat ?? 100;
+    this.light = opts.light ?? (() => 65);
+    this.life = 1;
+    this.decay = opts.decay ?? rand(0.008, 0.016);
+    this.grav = opts.grav ?? 0.035;
+    this.drag = opts.drag ?? 0.985;
+    this.size = opts.size ?? rand(1.5, 3);
+    this.twinkle = opts.twinkle ?? false;
+    this.nextPhase = rand(20, 60);
+    this.blink = false;
+  }
+  step() {
+    this.x += this.vx; this.y += this.vy;
+    this.vx *= this.drag; this.vy *= this.drag;
+    this.vy += this.grav * DPR * 0.3;
+    if (this.twinkle && --this.nextPhase < 0) {
+      this.nextPhase = rand(4, 30);
+      this.blink = Math.random() < 0.3;
+    }
+    this.life -= this.decay;
+    return this.life > 0;
+  }
+  draw() {
+    if (this.blink) return;
+    const a = Math.max(this.life, 0);
+    ctx.fillStyle = `hsla(${this.hue},${this.sat}%,${this.light()}%,${a})`;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * a * DPR, 0, TAU);
+    ctx.fill();
+  }
+}
+
+/* ================= TÀN LỬA CHỮ (bay vào vị trí chữ rồi lấp lánh rơi) ================= */
+class TextSpark {
+  constructor(x, y, tx, ty, hue) {
+    this.cx = x; this.cy = y;         // tâm nổ
+    this.tx = tx; this.ty = ty;       // đích (điểm trên nét chữ)
+    this.x = x; this.y = y;
+    this.p = rand(-0.25, 0.15);       // cho nổ so le cho đẹp
+    this.speed = rand(0.028, 0.05);
+    this.life = 1;
+    this.phase = 1;                   // 1 = bay tới, 2 = giữ+nhấp nháy, 3 = rơi
+    this.hold = rand(30, 80);
+    this.vy = 0;
+    this.vx = rand(-0.2, 0.2) * DPR;
+    this.hue = hue;
+    this.blink = false;
+    this.nb = rand(3, 14);
+    this.size = rand(1.6, 2.6);
+  }
+  step() {
+    if (this.phase === 1) {
+      this.p += this.speed;
+      const t = Math.min(this.p, 1);
+      const e = 1 - Math.pow(1 - t, 3);        // easeOutCubic
+      this.x = this.cx + (this.tx - this.cx) * e;
+      this.y = this.cy + (this.ty - this.cy) * e;
+      if (this.p >= 1) { this.phase = 2; this.p = 1;
+        this.life = 1; }
+      if (this.p < 0) return true;
+    } else if (this.phase === 2) {
+      if (--this.hold < 0) this.phase = 3;
+      if (--this.nb < 0) { this.nb = rand(3, 16); this.blink = Math.random() < .35; }
+      this.life -= 0.008;                      // giữ lâu cho đọc chữ
+    } else {
+      this.vy += 0.05 * DPR * 0.3;
+      this.x += this.vx; this.y += this.vy;
+      this.life -= 0.02;
+    }
+    return this.life > 0;
+  }
+  draw() {
+    if (this.blink && this.phase >= 2) return;
+    const a = Math.max(this.life, 0);
+    const l = this.phase === 1 ? 80 : 65;
+    ctx.fillStyle = `hsla(${this.hue},100%,${l}%,${a})`;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * (0.5 + a * 0.5) * DPR, 0, TAU);
+    ctx.fill();
+  }
+}
+
+/* ================= CÁC KIỂU NỔ ================= */
+function capSpokes(n) {
+  if (sparks.length > 6500) sparks.splice(0, sparks.length - 6500);
+  return n;
+}
+
+function burstSphere(x, y, hue) {
+  const n = capSpokes(95);
+  for (let i = 0; i < n; i++) {
+    const a = Math.acos(rand(-1, 1));
+    const phi = rand(0, TAU);
+    const v = Math.cos(a) * rand(3, 7.5) * DPR * 0.5;
+    const v2 = Math.sin(a) * rand(3, 7.5) * DPR * 0.5;
+    const vx = v * Math.cos(phi), vy = v2 * Math.sin(phi), depth = (Math.cos(a) + 1) / 2;
+    sparks.push(new Spark(x, y, vx, vy, hue, {
+      decay: rand(0.01, 0.017),
+      light: () => 50 + depth * 30,
+    }));
+  }
+}
+
+function burstRing(x, y, hue) {
+  const n = capSpokes(70);
+  const tilt = rand(0.25, 0.6);
+  const v = rand(5, 7) * DPR * 0.5;
+  const rot = rand(0, TAU);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU;
+    let dx = Math.cos(a), dy = Math.sin(a) * tilt;
+    const xr = dx * Math.cos(rot) - dy * Math.sin(rot);
+    const yr = dx * Math.sin(rot) + dy * Math.cos(rot);
+    sparks.push(new Spark(x, y, xr * v, yr * v, hue, { decay: rand(0.009, 0.013) }));
+  }
+}
+
+function burstWillow(x, y) {
+  const hue = rand(38, 55);
+  const n = capSpokes(80);
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU), v = rand(2, 6) * DPR * 0.5;
+    sparks.push(new Spark(x, y, Math.cos(a) * v, Math.sin(a) * v, hue,
+      { grav: 0.09, drag: 0.99, decay: rand(0.004, 0.007),
+        size: rand(1, 2), light: () => rand(55, 72) }));
+  }
+}
+
+function burstCrackle(x, y, hue) {
+  for (let k = 0; k < 2; k++) {
+    const cx = x + rand(-40, 40) * DPR * 0.5, cy = y + rand(-40, 40) * DPR * 0.5;
+    const n = capSpokes(45);
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, TAU), v = rand(2.5, 6.5) * DPR * 0.5;
+      sparks.push(new Spark(cx, cy, Math.cos(a) * v, Math.sin(a) * v,
+        k === 0 ? hue : (hue + 180) % 360, { decay: rand(0.01, 0.016) }));
+    }
+    for (let j = 0; j < 28; j++) {
+      const a = rand(0, TAU), v = rand(1, 5) * DPR * 0.4;
+      sparks.push(new Spark(cx, cy, Math.cos(a) * v, Math.sin(a) * v * 0.7, 48,
+        { twinkle: true, decay: rand(0.012, 0.02), grav: 0.06, drag: 0.97,
+          light: () => rand(75, 90) }));
+    }
+  }
+}
+
+/* ================= NỔ THÀNH CHỮ ================= */
+const textCanvas = document.createElement('canvas');
+const tctx = textCanvas.getContext('2d', { willReadFrequently: true });
+
+function burstText(x, y, word) {
+  word = (word || '2026').trim().toUpperCase().slice(0, 10);
+  if (!word) return;
+
+  // vẽ chữ ra canvas ẩn rồi lấy các điểm sáng
+  const maxW = Math.min(W * 0.85, 1100 * DPR);
+  const fs = Math.min(H * 0.28, (maxW / word.length) * 1.5);
+  textCanvas.width = Math.ceil(fs * word.length * 1.05);
+  textCanvas.height = Math.ceil(fs * 1.5);
+  tctx.clearRect(0, 0, textCanvas.width, textCanvas.height);
+  tctx.fillStyle = '#fff';
+  tctx.font = `900 ${fs}px system-ui, "Segoe UI", Arial, sans-serif`;
+  tctx.textAlign = 'center';
+  tctx.textBaseline = 'middle';
+  tctx.fillText(word, textCanvas.width / 2, textCanvas.height / 2);
+
+  const img = tctx.getImageData(0, 0, textCanvas.width, textCanvas.height).data;
+  const gap = Math.max(4, Math.round(fs / 26)) * (DPR >= 2 ? 1 : 1);
+  const hue = PALETTES[(Math.random() * PALETTES.length) | 0]();
+  const hue2 = (hue + rand(20, 80)) % 360;
+  const ox = x - textCanvas.width / 2;
+  const oy = y - textCanvas.height / 2;
+  const pts = [];
+
+  for (let py = 0; py < textCanvas.height; py += gap) {
+    for (let px = 0; px < textCanvas.width; px += gap) {
+      if (img[(py * textCanvas.width + px) * 4 + 3] > 128) {
+        pts.push([px + rand(-1, 1), py + rand(-1, 1)]);
+      }
+    }
+  }
+  // giới hạn số điểm cho mượt
+  const budget = 1400;
+  while (pts.length > budget) pts.splice((Math.random() * pts.length) | 0, 1);
+
+  for (let i = 0; i < pts.length; i++) {
+    sparks.push(new TextSpark(x, y, ox + pts[i][0], oy + pts[i][1],
+      Math.random() < 0.7 ? hue : hue2));
+  }
+  // thêm vài tia lends sáng quanh
+  const n = capSpokes(40);
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU), v = rand(1, 4) * DPR * 0.4;
+    sparks.push(new Spark(x, y, Math.cos(a) * v, Math.sin(a) * v, hue,
+      { decay: rand(0.02, 0.03), size: rand(1, 2) }));
+  }
+}
+
+/* ================= VÒNG LẶP & CHẾ ĐỘ ================= */
+function launch(tx, ty, opts) {
+  rockets.push(new Rocket(tx, ty, opts));
+}
+
+let modeTimer = null;
+let textIdx = 0;
+const MODES = {
+  few:    { interval: 2400, burst: 1 },
+  normal: { interval: 900,  burst: [1, 1, 1, 3] },
+  many:   { interval: 320,  burst: [1, 2, 3] },
+  storm:  { interval: 110,  burst: [1, 1, 2, 3] },
+};
+
+function autoFire() {
+  const m = MODES[state.mode];
+  if (!m) { // text mode
+    const word = (document.getElementById('word').value || '2026').trim();
+    const chars = word.toUpperCase().split(/\s+/);
+    launch(null, rand(H * 0.15, H * 0.45), {
+      word: chars[0] ? chars[textIdx % chars.length] || '?' : '?'
+    });
+    textIdx++;
+    return;
+  }
+  const pick = m.burst[(Math.random() * m.burst.length) | 0];
+  for (let i = 0; i < pick; i++)
+    setTimeout(() => launch(), i * rand(120, 260));
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  document.querySelectorAll('#modes button').forEach(b =>
+    b.classList.toggle('on', b.dataset.m === mode));
+  if (modeTimer) { clearInterval(modeTimer); modeTimer = null; }
+  const iv = MODES[mode]?.interval ?? 2200;
+  modeTimer = setInterval(autoFire, iv);
+}
+
+// Trận đại lộ: bão 8 giây rồi quay lại chế độ cũ
+function grandFinale() {
+  ensureAudio();
+  const prev = state.mode;
+  setMode('storm');
+  // bắn gote từ mép quét sang như trình diễn
+  let i = 0;
+  const sweep = setInterval(() => {
+    const x = W * (0.1 + 0.8 * Math.random());
+    launch(x, rand(H * 0.1, H * 0.5));
+    if (++i > 26) {
+      clearInterval(sweep);
+      setTimeout(() => setMode(prev === 'storm' ? 'normal' : prev), 1200);
+    }
+  }, 260);
+}
+
+/* ================= RENDER ================= */
+ctx.globalCompositeOperation = 'lighter';
+
+function frame() {
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = 'rgba(0, 0, 8, 0.18)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'lighter';
+
+  for (let i = rockets.length - 1; i >= 0; i--)
+    if (!rockets[i].step()) rockets.splice(i, 1);
+  for (let i = sparks.length - 1; i >= 0; i--)
+    if (!sparks[i].step()) sparks.splice(i, 1);
+
+  rockets.forEach(r => r.draw());
+  sparks.forEach(s => s.draw());
+
+  requestAnimationFrame(frame);
+}
+
+/* ================= SỰ KIỆN ================= */
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio();
+  const x = e.clientX * DPR, y = e.clientY * DPR;
+  if (state.mode === 'text') {
+    const w = (document.getElementById('word').value || '?').trim().toUpperCase();
+    launch(x, y, { word: w.split(/\s+/)[0] || '?' });
+  } else {
+    launch(x, Math.min(y, H * 0.75));
+  }
+});
+
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space') { e.preventDefault(); ensureAudio(); launch(); }
+  if (e.key === 'm' || e.key === 'M') panel.classList.toggle('collapsed');
+});
+
+const panel = document.getElementById('panel');
+document.getElementById('fold').onclick = () => panel.classList.toggle('collapsed');
+
+document.querySelectorAll('#modes button').forEach(b =>
+  b.onclick = () => { ensureAudio(); setMode(b.dataset.m); });
+
+document.getElementById('type').onchange = e => state.type = e.target.value;
+
+const sndT = document.getElementById('sndT');
+sndT.onclick = () => {
+  state.sound = !state.sound;
+  sndT.classList.toggle('on', state.sound);
+  if (state.sound) ensureAudio();
+};
+
+const vol = document.getElementById('vol');
+vol.oninput = () => {
+  state.volume = vol.value / 100;
+  document.getElementById('volV').textContent = vol.value + '%';
+  if (master) master.gain.value = state.volume;
+};
+
+document.getElementById('big').onclick = grandFinale;
+
+// bắn chào màn hình
+ensureAudio();
+launch();
+setMode('normal');
+frame();
+</script>
+</body>
+</html>
